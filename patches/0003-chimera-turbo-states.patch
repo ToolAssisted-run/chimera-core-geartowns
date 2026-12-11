@@ -1,0 +1,44 @@
+Chimera: a frame run without drawing leaves the savestate a frame drawn
+leaves. Whether the frame is drawn is not kept by the core (only the load
+detector reads it, which Chimera does not use), and the video turns its
+drawing switch off at the end of every frame.
+
+diff --git a/src/geartowns_core.cpp b/src/geartowns_core.cpp
+index 4ca5b6e..5b55503 100644
+--- a/src/geartowns_core.cpp
++++ b/src/geartowns_core.cpp
+@@ -293,7 +293,9 @@ GT_Run_Result GeartownsCore::RunToFrameTemplate(u8* frame_buffer, s16* sample_bu
+     GT_Debug_Run* debug, bool render)
+ {
+     m_frame_buffer = frame_buffer;
+-    m_frame_rendered = render;
++    // Chimera: whether the frame is drawn is not kept. Only the load detector
++    // reads it, which Chimera does not use, and kept it would put the drawing
++    // switch in every savestate
+ 
+     if (sample_count != NULL)
+         *sample_count = 0;
+@@ -327,6 +329,10 @@ GT_Run_Result GeartownsCore::RunToFrameTemplate(u8* frame_buffer, s16* sample_bu
+         RunFrame(frame_start);
+ 
+     EndFrame(frame_start, sample_buffer, sample_count);
++    // Chimera: drawing is asked for one frame at a time, so between frames
++    // the video keeps no drawing switch: a frame run without drawing leaves
++    // the savestate a frame drawn leaves
++    m_video->EndDrawing();
+ 
+     return GT_RUN_FRAME_READY;
+ }
+diff --git a/src/video/video.h b/src/video/video.h
+index d58020c..27def0e 100644
+--- a/src/video/video.h
++++ b/src/video/video.h
+@@ -108,6 +108,8 @@ public:
+     void HandleEvent(u64 clocks);
+     void BeginFrame(u8* frame_buffer, bool render);
+     void EndFrame();
++    // Chimera: the drawing switch is off between frames (geartowns_core.cpp)
++    void EndDrawing() { m_render = false; }
+     bool IsFrameReady() const;
+     bool IsRunning() const;
+     int GetFrameWidth() const;

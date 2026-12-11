@@ -100,6 +100,13 @@ static int g_inited;
 static char g_loadError[512];
 
 static GeartownsCore *g_core;
+/* What Geartowns draws into, and the picture handed out (GetVideoBgra).
+ * Both are written whole on every frame drawn, so they are in memory no
+ * savestate holds (alloc_invisible). In a state, one stored after frames run
+ * without drawing (a Turbo seek's) held the last picture drawn before them,
+ * and one stored while playing the frame's own: the machine was the same but
+ * the states were not the same bytes (2026-12-11). The picture's size is in
+ * the state, and is worked out on every frame, drawn or not. */
 static u8 *g_frame;
 static uint32_t *g_video;
 static int g_vwidth = 640, g_vheight = 480;
@@ -511,10 +518,13 @@ ECL_EXPORT int Init(void)
 	ms.speed_mode = sm == 0 ? GT_MACHINE_AUTO : sm == 2 ? 1 : 0;
 	g_core->SetMachineSettings(ms);
 
-	g_frame = new u8[GT_MAX_FRAME_BUFFER_WIDTH * GT_MAX_FRAME_BUFFER_HEIGHT * 4];
-	memset(g_frame, 0, GT_MAX_FRAME_BUFFER_WIDTH * GT_MAX_FRAME_BUFFER_HEIGHT * 4);
-	g_video = new uint32_t[GT_MAX_FRAME_BUFFER_WIDTH * GT_MAX_FRAME_BUFFER_HEIGHT];
-	memset(g_video, 0, GT_MAX_FRAME_BUFFER_WIDTH * GT_MAX_FRAME_BUFFER_HEIGHT * 4);
+	g_frame = (u8 *)alloc_invisible(GT_MAX_FRAME_BUFFER_WIDTH * GT_MAX_FRAME_BUFFER_HEIGHT * 4);
+	g_video = (uint32_t *)alloc_invisible(GT_MAX_FRAME_BUFFER_WIDTH * GT_MAX_FRAME_BUFFER_HEIGHT * 4);
+	if (g_frame == NULL || g_video == NULL)
+	{
+		snprintf(g_loadError, sizeof g_loadError, "the pictures do not fit in the invisible heap (waterbox.config memoryLayoutMiB)");
+		return 0;
+	}
 
 	/* the save data, and the save disk: made when the saveDisk setting is on
 	 * or the save data brings one */
@@ -655,16 +665,16 @@ ECL_EXPORT void FrameAdvance(uint64_t packed)
 	if (info.frame_time > 0.0f)
 		g_vsyncNum = (int32_t)(1.0e9 / (double)info.frame_time + 0.5);
 
+	int w = info.screen_width, h = info.screen_height;
+	if (w <= 0 || h <= 0 || w > GT_MAX_FRAME_BUFFER_WIDTH || h > GT_MAX_FRAME_BUFFER_HEIGHT)
+		w = 640, h = 480;
+	g_vwidth = w;
+	g_vheight = h;
 	if (g_render)
 	{
-		int w = info.screen_width, h = info.screen_height;
-		if (w <= 0 || h <= 0 || w > GT_MAX_FRAME_BUFFER_WIDTH || h > GT_MAX_FRAME_BUFFER_HEIGHT)
-			w = 640, h = 480;
 		const uint32_t *src = (const uint32_t *)g_frame;
 		for (int i = 0; i < w * h; i++)
 			g_video[i] = src[i] | 0xFF000000u;
-		g_vwidth = w;
-		g_vheight = h;
 	}
 }
 

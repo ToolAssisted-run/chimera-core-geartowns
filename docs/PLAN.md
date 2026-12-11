@@ -410,3 +410,26 @@ past its first minutes.
   upstream's own program, built in a scratch copy with SDL3 (installed by
   the owner) and driven headless through its MCP server: the same error at
   the same frame, and the MX formats the disk there too (section 4).
+- 2026-12-11: the picture is in no savestate. With Turbo seek on, Chimera
+  runs the frames of a seek without drawing them and stores states on the
+  way, and a state stored after such frames was not the same bytes as one
+  stored after the same frames drawn, though the machine was the same; so
+  TAStudio's check of its stored states called it bad. Chimera's check
+  (`chimera-run --check-turbo-states`) found the adapter's two pictures,
+  the picture's height (`g_vheight`, set only when drawing), and two notes
+  of whether the frame was drawn: the core's `m_frame_rendered` (read only
+  by the load detector, which Chimera does not use) and the video's
+  `m_render`. The pictures now come from `alloc_invisible` (in no state;
+  every frame drawn writes them whole), the picture's size is worked out on
+  every frame, and `patches/0003-chimera-turbo-states.patch` stops keeping
+  `m_frame_rendered` and turns the video's drawing switch off at the end of
+  every frame. Nothing the game can read changed. A state stored while
+  playing (every frame drawn) is smaller: 21657396 to 19601204 bytes at
+  frame 299 of the test ROM's project. A field is drawn within
+  one frame (it starts again where the last one completed), so no frame
+  reads rows an earlier frame drew. `run-gate.sh` runs the check
+  (`engine:turbo-states`, frames 100 and 300 of the free test ROM's
+  project); it failed before the change and again with the picture handed
+  out put back into the state. 51 checks pass with `CHIMERA_ROOT` (and the
+  free compatible ROM for the CD test). Not run: anything with Fujitsu's
+  ROMs or a game, which were not on hand.
